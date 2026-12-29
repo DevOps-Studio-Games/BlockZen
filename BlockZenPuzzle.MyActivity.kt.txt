@@ -1,0 +1,1985 @@
+package com.example.blockzenpuzzle
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Bundle
+import androidx.compose.ui.graphics.drawscope.rotate
+import kotlin.math.tanh
+import androidx.compose.ui.draw.drawBehind
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import androidx.compose.ui.graphics.nativeCanvas
+import kotlin.math.PI
+import kotlin.math.exp
+import android.net.Uri
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.fadeIn
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.google.android.ump.ConsentInformation
+import com.google.android.ump.ConsentRequestParameters
+import com.google.android.ump.UserMessagingPlatform
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.random.Random
+
+const val REWARDED_AD_UNIT_ID = "ca-app-pub-5289461484932197/4956072808"
+
+data class GameTheme(
+    val name: String,
+    val bgTop: Color,
+    val bgMid: Color,
+    val bgBottom: Color,
+    val boardFrame: Color,
+    val cellEmpty: Color,
+    val accent: Color,
+    val gold: Color
+)
+
+val GAME_THEMES = listOf(
+    // 1. Default: Royal Obsidian & Liquid Gold (Rich Contrast)
+    GameTheme("Sunny Valley", Color(0xFFCDEBFF), Color(0xFF9BDB6A), Color(0xFF4E9A34), Color(0xFF1E4C8F), Color(0xFF16335F), Color(0xFF8CC8FF), Color(0xFFFFD34D)),
+    // 2. Day Mode: Sunlit Champagne & Warm Bronze (Vibrant & Crisp)
+    GameTheme("Daylight Gold", Color(0xFFBFE6FF), Color(0xFFFFF6E0), Color(0xFFFFD6AE), Color(0xFF1D5C75), Color(0xFFCFE7F6), Color(0xFFE8661B), Color(0xFFF59E0B)),
+    // 3. Cyber Neon
+    GameTheme("Cyber Neon", Color(0xFF0B1120), Color(0xFF111827), Color(0xFF050811), Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF38BDF8), Color(0xFFFBBF24)),
+    // 4. Royal Wood
+    GameTheme("Royal Wood", Color(0xFF2B1810), Color(0xFF1F110B), Color(0xFF120905), Color(0xFF4A2C1D), Color(0xFF26150D), Color(0xFFF59E0B), Color(0xFFFDE68A)),
+    // 5. Emerald Zen
+    GameTheme("Emerald Zen", Color(0xFF04241D), Color(0xFF061B16), Color(0xFF020D0A), Color(0xFF0E3F34), Color(0xFF051C17), Color(0xFF34D399), Color(0xFFFBBF24)),
+    // Night: Aurora
+    GameTheme("Aurora Night", Color(0xFF1A1F52), Color(0xFF10123A), Color(0xFF07081C), Color(0xFF232A66), Color(0xFF1A2052), Color(0xFF5EEAD4), Color(0xFFFFD166))
+)
+
+
+data class BlockShape(
+    val matrix: List<List<Int>>,
+    val lightColor: Color,
+    val mainColor: Color,
+    val darkColor: Color
+)
+
+val ALL_SHAPES = listOf(
+    BlockShape(listOf(listOf(1)), Color(0xFF67E8F9), Color(0xFF06B6D4), Color(0xFF0E7490)),
+    BlockShape(listOf(listOf(1, 1)), Color(0xFFFDE047), Color(0xFFEAB308), Color(0xFFA16207)),
+    BlockShape(listOf(listOf(1), listOf(1)), Color(0xFFFDE047), Color(0xFFEAB308), Color(0xFFA16207)),
+    BlockShape(listOf(listOf(1, 1, 1)), Color(0xFF93C5FD), Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+    BlockShape(listOf(listOf(1), listOf(1), listOf(1)), Color(0xFF93C5FD), Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+    BlockShape(listOf(listOf(1, 0), listOf(1, 1)), Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0F766E)),
+    BlockShape(listOf(listOf(0, 1), listOf(1, 1)), Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0F766E)),
+    BlockShape(listOf(listOf(1, 1, 1, 1)), Color(0xFFF9A8D4), Color(0xFFEC4899), Color(0xFFBE185D)),
+    BlockShape(listOf(listOf(1), listOf(1), listOf(1), listOf(1)), Color(0xFFF9A8D4), Color(0xFFEC4899), Color(0xFFBE185D)),
+    BlockShape(listOf(listOf(1, 1), listOf(1, 1)), Color(0xFFD8B4FE), Color(0xFFA855F7), Color(0xFF7E22CE)),
+    BlockShape(listOf(listOf(1, 0), listOf(1, 0), listOf(1, 1)), Color(0xFFFCA5A5), Color(0xFFEF4444), Color(0xFFB91C1C)),
+    BlockShape(listOf(listOf(0, 1), listOf(0, 1), listOf(1, 1)), Color(0xFFFDBA74), Color(0xFFF97316), Color(0xFFC2410C)),
+    BlockShape(listOf(listOf(1, 1, 1), listOf(0, 1, 0)), Color(0xFF86EFAC), Color(0xFF22C55E), Color(0xFF15803D)),
+    BlockShape(listOf(listOf(1, 1, 0), listOf(0, 1, 1)), Color(0xFFC4B5FD), Color(0xFF8B5CF6), Color(0xFF5B21B6)),
+    BlockShape(listOf(listOf(1, 1, 1, 1, 1)), Color(0xFF6EE7B7), Color(0xFF10B981), Color(0xFF047857)),
+    BlockShape(listOf(listOf(1), listOf(1), listOf(1), listOf(1), listOf(1)), Color(0xFF6EE7B7), Color(0xFF10B981), Color(0xFF047857)),
+    BlockShape(listOf(listOf(1, 0, 0), listOf(1, 0, 0), listOf(1, 1, 1)), Color(0xFFFDA4AF), Color(0xFFF43F5E), Color(0xFFBE123C)),
+    BlockShape(listOf(listOf(1, 1, 1), listOf(1, 1, 1), listOf(1, 1, 1)), Color(0xFFF0ABFC), Color(0xFFD946EF), Color(0xFFA21CAF))
+)
+
+data class SparkleParticle(val x: Float, val y: Float, val vx: Float, val vy: Float, val color: Color, val size: Float)
+data class UndoSnapshot(val board: List<List<BlockShape?>>, val tray: List<BlockShape?>, val holdShape: BlockShape?, val score: Int)
+
+fun getFairThreeShapes(board: List<List<BlockShape?>>): List<BlockShape?> {
+    fun fits(s: BlockShape): Boolean {
+        for (r in board.indices) {
+            for (c in board.indices) {
+                var ok = true
+                for (sr in s.matrix.indices) {
+                    for (sc in s.matrix[sr].indices) {
+                        if (s.matrix[sr][sc] == 1) {
+                            val tr = r + sr; val tc = c + sc
+                            if (tr !in board.indices || tc !in board.indices || board[tr][tc] != null) ok = false
+                        }
+                    }
+                }
+                if (ok) return true
+            }
+        }
+        return false
+    }
+    val list = MutableList(3) { ALL_SHAPES[Random.nextInt(ALL_SHAPES.size)] }
+    if (list.none { fits(it) }) {
+        val valid = ALL_SHAPES.filter { fits(it) }
+        if (valid.isNotEmpty()) list[0] = valid[Random.nextInt(valid.size)]
+    }
+    return list
+}
+
+fun rotateMatrix(shape: BlockShape): BlockShape {
+    val rows = shape.matrix.size; val cols = shape.matrix[0].size
+    return shape.copy(matrix = List(cols) { c -> List(rows) { r -> shape.matrix[rows - 1 - r][c] } })
+}
+
+var colorBlind by mutableStateOf(false)
+
+// Same date = same starting board and same block order on every phone
+fun todaySeed(): Int = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()).toInt()
+
+fun dailyShapes(seed: Int, batch: Int): List<BlockShape?> {
+    val r = Random(seed * 1000L + batch)
+    return List(3) { ALL_SHAPES[r.nextInt(ALL_SHAPES.size)] }
+}
+
+fun dailyBoard(seed: Int): List<List<BlockShape?>> {
+    val r = Random(seed)
+    val cells = (0..63).shuffled(r).take(12).toSet()
+    return List(8) { row -> List(8) { col ->
+        if (row * 8 + col in cells) ALL_SHAPES[0].copy(mainColor = ALL_SHAPES[9].mainColor, lightColor = ALL_SHAPES[9].lightColor, darkColor = ALL_SHAPES[9].darkColor) else null
+    } }
+}
+
+val DAILY_LABELS = mapOf(
+    "RU" to "Пазл дня", "TR" to "Günün Bulmacası", "VI" to "Câu đố hằng ngày", "TH" to "ปริศนาประจำวัน",
+    "EN" to "Daily Puzzle", "ES" to "Reto diario", "FR" to "Défi du jour", "DE" to "Tagesrätsel",
+    "KO" to "오늘의 퍼즐", "JA" to "今日のパズル", "HI" to "आज की पहेली", "TE" to "నేటి పజిల్",
+    "PT" to "Desafio diário", "ID" to "Teka-teki harian", "ZH" to "每日谜题", "AR" to "لغز اليوم"
+)
+class SoundEffects {
+    private val rate = 44100
+
+    private fun buildPcm(
+        seconds: Double,
+        wave: (t: Double, progress: Double) -> Double
+    ): ShortArray {
+        val n = (seconds * rate).toInt()
+        return ShortArray(n) { i ->
+            (wave(i.toDouble() / rate, i.toDouble() / n).coerceIn(
+                -1.0,
+                1.0
+            ) * Short.MAX_VALUE).toInt().toShort()
+        }
+    }
+
+    private val pickupPcm = buildPcm(0.065) { t, p ->
+        val f = 420.0 - 160.0 * p
+        (sin(2 * PI * f * t) + 0.35 * sin(2 * PI * f * 2.4 * t) * exp(-p * 15)) * exp(-p * 8.0) * 0.85
+    }
+
+    private val placePcm = buildPcm(0.075) { t, p ->
+        val f = 330.0 - 180.0 * p
+        (sin(2 * PI * f * t) + 0.4 * sin(2 * PI * f * 2.2 * t) * exp(-p * 14)) * exp(-p * 7.5) * 0.90
+    }
+
+    private val invalidPcm = buildPcm(0.10) { t, p ->
+        (sin(2 * PI * 140.0 * t) + 0.5 * sin(2 * PI * 185.0 * t)) * exp(-p * 7.0) * 0.65
+    }
+
+    // Diwali Cracker + Candy Crush Sub-Bass Boom (Zero-latency instant punch!)
+    private fun diwaliCrackerBlast(power: Int): ShortArray {
+        val rnd = Random(power * 99)
+        val seconds = 0.55 + power * 0.25
+        val mix = DoubleArray((seconds * rate).toInt())
+
+        fun add(start: Double, length: Double, wave: (Double) -> Double) {
+            val from = (start * rate).toInt()
+            for (i in 0 until (length * rate).toInt()) {
+                if (from + i >= mix.size) break
+                mix[from + i] += wave(i.toDouble() / rate)
+            }
+        }
+
+        // 1. Instant Heavy Bomb Thump at 0.00s
+        var phase = 0.0
+        add(0.0, 0.38) { t ->
+            phase += 2 * PI * (65.0 + 185.0 * exp(-t * 22.0)) / rate
+            sin(phase) * exp(-t * 8.5) * (0.85 + power * 0.08)
+        }
+
+        // 2. Diwali Firecracker Rapid Chain Pops (Chit-Pat-Phat!)
+        val pops = 5 + power * 7
+        repeat(pops) { pIdx ->
+            val popStart = pIdx * (0.042 - power * 0.004).coerceAtLeast(0.025)
+            var lastN = 0.0
+            add(popStart, 0.065) { t ->
+                val raw = rnd.nextDouble() * 2.0 - 1.0
+                val snap = (raw - lastN * 0.6)
+                lastN = raw
+                snap * exp(-t * 65.0) * (0.85 + rnd.nextDouble() * 0.25)
+            }
+        }
+
+        // 3. Candy Crush Style Rising Crystal Bell Fanfare
+        val notes =
+            listOf(587.33, 739.99, 880.00, 1174.66, 1396.91, 1760.00, 2093.00).take(3 + power * 2)
+        val pitch = 1.0 + (power - 1) * 0.14
+        notes.forEachIndexed { idx, freq ->
+            val st = idx * 0.045
+            add(st, 0.28) { t ->
+                val f = freq * pitch
+                (sin(2 * PI * f * t) + 0.5 * sin(2 * PI * f * 2.0 * t)) * exp(-t * 8.0) * 0.45
+            }
+        }
+
+        return ShortArray(mix.size) { (tanh(mix[it] * 1.65) * 32000).toInt().toShort() }
+    }
+
+    private val clearPcms =
+        listOf(diwaliCrackerBlast(1), diwaliCrackerBlast(2), diwaliCrackerBlast(3))
+
+    private val levelUpPcm = buildPcm(0.75) { t, _ ->
+        val notes = listOf(523.25, 659.25, 783.99, 1046.50)
+        var sum = 0.0
+        notes.forEachIndexed { i, f ->
+            val lt = t - i * 0.11
+            if (lt >= 0) sum += sin(2 * PI * f * lt) * exp(-lt * 5.0)
+        }
+        sum * 0.65
+    }
+
+    private val gameOverPcm = buildPcm(0.95) { t, _ ->
+        val notes = listOf(523.25, 440.00, 392.00, 329.63)
+        var sum = 0.0
+        notes.forEachIndexed { i, f ->
+            val lt = t - i * 0.18
+            if (lt >= 0) sum += sin(2 * PI * f * lt) * exp(-lt * 5.0)
+        }
+        sum * 0.60
+    }
+
+    private fun playPcm(pcm: ShortArray) {
+        Thread {
+            try {
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(rate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .build()
+                track.write(pcm, 0, pcm.size)
+                track.setVolume(1.0f)
+                track.play()
+                Thread.sleep((pcm.size * 1000L / rate) + 80L)
+                track.stop()
+                track.release()
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+
+    fun playPickup() = playPcm(pickupPcm)
+    fun playPlace() = playPcm(placePcm)
+    fun prepare(context: Context) {}
+
+    // Long "sweet blast": shatter, bubbly pops climbing up, then a sparkling bell finish
+    private val gemPcms by lazy {
+        (1..3).map { level ->
+            val base = clearPcms[level - 1]
+            val mix = DoubleArray(((1.0 + level * 0.3) * rate).toInt())
+            for (i in base.indices) if (i < mix.size) mix[i] += base[i] / 32767.0 * 0.75
+            fun add(start: Double, length: Double, wave: (Double) -> Double) {
+                val from = (start * rate).toInt()
+                for (i in 0 until (length * rate).toInt()) {
+                    if (from + i >= mix.size) break
+                    mix[from + i] += wave(i.toDouble() / rate)
+                }
+            }
+            repeat(3 + level * 2) { n ->
+                val f = 420.0 * 1.19.pow(n)
+                var phase = 0.0
+                add(0.05 + n * 0.065, 0.11) { t ->
+                    phase += 2 * PI * f * (1 + t * 6) / rate
+                    sin(phase) * exp(-t * 28) * 0.32
+                }
+            }
+            val finish = 0.12 + (3 + level * 2) * 0.065
+            listOf(1046.5, 1318.5, 1568.0, 2093.0).forEachIndexed { n, f ->
+                add(finish + n * 0.05, 0.7) { t ->
+                    (sin(2 * PI * f * t) + 0.25 * sin(2 * PI * f * 3.01 * t)) * exp(-t * 5) * 0.15
+                }
+            }
+            val echo = (0.13 * rate).toInt()
+            for (i in echo until mix.size) mix[i] += mix[i - echo] * 0.22
+            ShortArray(mix.size) { (tanh(mix[it] * 1.15) * 32000).toInt().toShort() }
+        }
+    }
+
+    fun playClear(combo: Int, context: Context? = null) {
+        val level = combo.coerceIn(1, 3)
+        playPcm(gemPcms[level - 1])
+    }
+
+    fun playInvalid() = playPcm(invalidPcm)
+    fun playBomb(context: Context? = null) = playClear(3, context)
+    fun playLevelUp() = playPcm(levelUpPcm)
+    fun playGameOver() = playPcm(gameOverPcm)
+}
+class MainActivity : ComponentActivity() {
+    private var adsReady by mutableStateOf(false)
+    private var privacyOptionsRequired by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val clear = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = clear, navigationBarStyle = clear)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Kenney.Style { BannerLayout(adsReady)
+                {
+                    val d = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.15f))) {
+                        UltimateWorldClassBlockZen(adsReady, privacyOptionsRequired)
+                    }
+                } }
+            }
+        }
+        gatherConsent()
+        Shop.start(this)
+    }
+
+    private fun gatherConsent() {
+        val consent = UserMessagingPlatform.getConsentInformation(this)
+        consent.requestConsentInfoUpdate(
+            this, ConsentRequestParameters.Builder().build(),
+            {
+                UserMessagingPlatform.loadAndShowConsentFormIfRequired(this) {
+                    privacyOptionsRequired = consent.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+                    startAdsIfAllowed(consent)
+                }
+            },
+            { startAdsIfAllowed(consent) }
+        )
+        startAdsIfAllowed(consent)
+    }
+
+    private fun startAdsIfAllowed(consent: ConsentInformation) {
+        if (adsReady || !consent.canRequestAds()) return
+        try { MobileAds.initialize(this) {}; adsReady = true; Interstitials.load(this) } catch (e: Exception) {}
+    }
+}
+
+val TUTORIAL = mapOf(
+    "RU" to listOf("Как играть", "Перетащите или нажмите блоки. Заполняйте строки и столбцы.", "КАРМАН: отложите неудобный блок.", "Бомба: нажмите её, затем клетку (3x3).", "Убирайте линии подряд для 3X ража.", "Поворот и отмена: крутите фигуры или верните ход.", "Приключение: убирайте линии с 💎, чтобы пройти уровень!", "ИГРАТЬ"),
+    "TR" to listOf("Nasıl oynanır", "Blokları sürükle veya dokun. Satır ve sütunları doldur.", "SAKLA: zor bloğu sonraya bırak.", "Bomba: ona, sonra bir kareye dokun (3x3).", "Art arda temizle, 3X Ateş kazan.", "Döndür ve Geri Al: parçaları çevir veya hamleni geri al.", "Macera: 💎 olan satırları temizleyip seviyeyi geç!", "OYNA"),
+    "VI" to listOf("Cách chơi", "Kéo hoặc chạm để đặt khối. Lấp đầy hàng và cột.", "GIỮ: cất khối khó để dùng sau.", "Bom: chạm bom rồi chạm ô (3x3).", "Xóa hàng liên tiếp để được 3X.", "Xoay và Hoàn tác: xoay khối hoặc đi lại.", "Phiêu lưu: xóa hàng có 💎 để qua màn!", "CHƠI"),
+    "TH" to listOf("วิธีเล่น", "ลากหรือแตะบล็อกลงกระดาน เติมแถวและคอลัมน์ให้เต็ม", "เก็บ: พักบล็อกยากไว้ใช้ทีหลัง", "ระเบิด: แตะระเบิดแล้วแตะช่อง (3x3)", "ล้างแถวต่อเนื่องเพื่อฟีเวอร์ 3X", "หมุนและย้อนกลับ: หมุนบล็อกหรือแก้ตาล่าสุด", "ผจญภัย: ล้างแถวที่มี 💎 เพื่อผ่านด่าน!", "เล่น"),
+    "EN" to listOf("How to play", "Drag or tap blocks onto the board. Fill rows and columns to clear them.", "HOLD: keep a tricky block for later.", "Bomb: tap it, then a cell, to blast 3x3.", "Clear lines back to back for 3X Fever.", "Rotate & Undo: spin pieces or rewind your last move.", "Adventure Gems: clear lines with 💎 to win levels!", "PLAY"),
+    "ES" to listOf("Cómo jugar", "Arrastra o toca los bloques. Completa filas y columnas para borrarlas.", "GUARDAR: reserva un bloque difícil.", "Bomba: tócala y luego una casilla (3x3).", "Limpia líneas seguidas para Fiebre 3X.", "Girar y Deshacer: gira piezas o revierte tu última jugada.", "Gemas Aventura: ¡borra líneas con 💎 para ganar!", "JUGAR"),
+    "FR" to listOf("Comment jouer", "Glissez ou touchez les blocs. Remplissez lignes et colonnes.", "RÉSERVE : gardez un bloc pour plus tard.", "Bombe : touchez-la puis une case (3x3).", "Enchaînez les lignes pour la Fièvre 3X.", "Pivoter & Annuler : tournez les pièces ou annulez le dernier coup.", "Gemmes Aventure : effacez les lignes avec 💎 !", "JOUER"),
+    "DE" to listOf("So geht’s", "Blöcke ziehen oder antippen. Fülle Reihen und Spalten.", "HALTEN: Block für später aufheben.", "Bombe: antippen, dann ein Feld (3x3).", "Räume Reihen in Folge für 3X Fieber.", "Drehen & Zurück: Teile drehen oder letzten Zug rückgängig machen.", "Abenteuer-Juwelen: Räume Reihen mit 💎 ab!", "SPIELEN"),
+    "KO" to listOf("게임 방법", "블록을 끌거나 눌러 놓고 가로세로 줄을 채우세요.", "보관: 어려운 블록은 나중에.", "폭탄: 누른 뒤 칸을 선택 (3x3).", "연속으로 지우면 3배 피버.", "회전 및 되돌리기: 블록을 회전하거나 마지막 수를 되돌리세요.", "어드벤처 보석: 💎가 있는 줄을 지워 클리어!", "시작"),
+    "JA" to listOf("遊び方", "ブロックをドラッグかタップ。縦横の列を埋めて消そう。", "ホールド：難しいブロックは後で。", "爆弾：押してからマスを選ぶ（3x3）。", "連続で消すと3倍フィーバー。", "回転＆戻す：ブロックを回転したり直前の手を戻せます。", "冒険の宝石：💎の列を消してクリアしよう！", "プレイ"),
+    "HI" to listOf("कैसे खेलें", "ब्लॉक खींचें या टैप करें। पंक्ति और कॉलम भरकर साफ़ करें।", "होल्ड: मुश्किल ब्लॉक बाद के लिए रखें।", "बम: दबाएँ, फिर खाना चुनें (3x3)।", "लगातार लाइन साफ़ करें, 3X फीवर पाएँ।", "घुमाएँ और वापस: ब्लॉक घुमाएँ या पिछली चाल वापस लें।", "एडवेंचर रत्न: जीतने के लिए 💎 वाली लाइन साफ़ करें!", "खेलें"),
+    "TE" to listOf("ఎలా ఆడాలి", "బ్లాక్‌లను లాగండి లేదా ట్యాప్ చేయండి. వరుసలు, నిలువు వరుసలు నింపండి.", "హోల్డ్: కష్టమైన బ్లాక్‌ను తర్వాత వాడండి.", "బాంబ్: నొక్కి, ఒక గడిని ఎంచుకోండి (3x3).", "వరుసగా లైన్లు క్లియర్ చేస్తే 3X ఫీవర్.", "రొటేట్ & అన్‌డూ: బ్లాక్‌లను తిప్పండి లేదా చివరి మూవ్ వెనక్కి తీసుకోండి.", "అడ్వెంచర్ రత్నాలు: గెలవడానికి 💎 ఉన్న లైన్లను క్లియర్ చేయండి!", "ఆడండి"),
+    "PT" to listOf("Como jogar", "Arraste ou toque nos blocos. Complete linhas e colunas.", "GUARDAR: deixe um bloco para depois.", "Bomba: toque nela e numa casa (3x3).", "Limpe linhas seguidas para Febre 3X.", "Girar e Desfazer: gire peças ou desfaça a última jogada.", "Gemas Aventura: limpe linhas com 💎 para vencer!", "JOGAR"),
+    "ID" to listOf("Cara bermain", "Seret atau ketuk blok. Penuhi baris dan kolom.", "SIMPAN: simpan blok sulit untuk nanti.", "Bom: ketuk, lalu pilih kotak (3x3).", "Bersihkan baris beruntun untuk Demam 3X.", "Putar & Urungkan: putar blok atau batalkan langkah terakhir.", "Permata Petualangan: bersihkan baris dengan 💎 untuk menang!", "MAIN"),
+    "ZH" to listOf("玩法", "拖动或点击方块，填满横行和竖列即可消除。", "暂存：难放的方块留到以后。", "炸弹：点它再点格子（3x3）。", "连续消除可获得3倍狂热。", "旋转与撤销：旋转方块或撤销上一步操作。", "冒险宝石：消除带有 💎 的行即可过关！", "开始"),
+    "AR" to listOf("طريقة اللعب", "اسحب القطع أو المسها. املأ الصفوف والأعمدة.", "احتفاظ: أبقِ قطعة صعبة لوقت لاحق.", "القنبلة: المسها ثم خانة (3x3).", "امسح خطوطًا متتالية لحماس 3 أضعاف.", "تدوير وتراجع: دوّر القطع أو تراجع عن آخر حركة.", "جواهر المغامرة: امسح الصفوف التي تحتوي على 💎 للفوز!", "العب")
+)
+
+
+val PRIVACY_LABELS = mapOf(
+    "RU" to "Конфиденциальность", "TR" to "Gizlilik", "VI" to "Quyền riêng tư", "TH" to "ความเป็นส่วนตัว",
+    "EN" to "Privacy settings", "ES" to "Privacidad", "FR" to "Confidentialité", "DE" to "Datenschutz",
+    "KO" to "개인정보 설정", "JA" to "プライバシー設定", "HI" to "गोपनीयता सेटिंग", "TE" to "గోప్యతా సెట్టింగ్‌లు",
+    "PT" to "Privacidade", "ID" to "Privasi", "ZH" to "隐私设置", "AR" to "إعدادات الخصوصية"
+)
+
+fun encodeShape(s: BlockShape?): String = if (s == null) "-" else if (s.matrix[0][0] == 2) "ICE" else
+    if (s.matrix[0][0] == 3) "STONE" else
+        "${ALL_SHAPES.indexOfFirst { it.mainColor == s.mainColor }}:" + s.matrix.joinToString("/") { it.joinToString("") }
+
+fun decodeShape(t: String): BlockShape? = if (t == "ICE") ICE_TILE else if (t == "STONE") STONE_TILE else try {
+    val (color, rows) = t.split(":")
+    ALL_SHAPES[color.toInt()].copy(matrix = rows.split("/").map { r -> r.map { it - '0' } })
+} catch (e: Exception) { null }
+
+@Composable
+fun UltimateWorldClassBlockZen(adsReady: Boolean, privacyOptionsRequired: Boolean) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("block_zen_ultimate_v2", Context.MODE_PRIVATE) }
+    val soundFX = remember { SoundEffects() }
+
+    var rewardedAd by remember { mutableStateOf<RewardedAd?>(null) }
+
+    val isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val adUnitId = if (isDebug) "ca-app-pub-3940256099942544/5224354917" else REWARDED_AD_UNIT_ID
+
+    fun loadRewardedAd() {
+        if (!adsReady) return
+        try {
+            val adRequest = AdRequest.Builder().build()
+            RewardedAd.load(context, adUnitId, adRequest, object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) { rewardedAd = ad }
+                override fun onAdFailedToLoad(error: LoadAdError) { rewardedAd = null }
+            })
+        } catch (e: Exception) { rewardedAd = null }
+    }
+
+    LaunchedEffect(adsReady) { loadRewardedAd() }
+
+    val todayStr = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
+    val dailyStreak = remember {
+        val lastDay = prefs.getString("last_play_day", "") ?: ""
+        var streak = prefs.getInt("daily_streak", 1)
+        if (lastDay != todayStr) {
+            val yesterday = SimpleDateFormat("yyyyMMdd", Locale.US)
+                .format(Date(System.currentTimeMillis() - 86_400_000L))
+            streak = if (lastDay == yesterday) streak + 1 else 1
+            prefs.edit().putString("last_play_day", todayStr).putInt("daily_streak", streak).putInt("quest_lines_$todayStr", 0).putBoolean("quest_claimed_$todayStr", false).apply()
+        }
+        streak
+    }
+    var questLinesCleared by remember { mutableStateOf(prefs.getInt("quest_lines_$todayStr", 0)) }
+    var questRewardClaimed by remember { mutableStateOf(prefs.getBoolean("quest_claimed_$todayStr", false)) }
+
+    var langIdx by remember { mutableStateOf(prefs.getInt("lang_idx", deviceLanguageIndex()).coerceIn(LANGUAGES.indices)) }
+    var showLangPicker by remember { mutableStateOf(false) }
+    var blastTick by remember { mutableStateOf(0) }
+    var showCalendar by remember { mutableStateOf(false) }
+    var showLeaders by remember { mutableStateOf(false) }
+    var showReward by remember { mutableStateOf(prefs.getInt("reward_day", 0) != todaySeed()) }
+    val str = LANGUAGES[langIdx]
+    Kenney.useLanguage(str.code)
+    val ex = EXTRAS.getValue(str.code)
+    var themeIdx by remember { mutableStateOf(prefs.getInt("theme_idx", 0).coerceIn(GAME_THEMES.indices)) }
+    // Automatically switch status bar clock/battery icons to dark in Day Mode!
+    LaunchedEffect(themeIdx) {
+        val window = activity?.window ?: return@LaunchedEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightStatusBars = (themeIdx == 1)
+    }
+    var soundEnabled by remember { mutableStateOf(prefs.getBoolean("sound_enabled", true)) }
+    Kenney.soundOn = soundEnabled
+    var showTutorial by remember { mutableStateOf(!prefs.getBoolean("tutorial_seen", false)) }
+
+    var isAdventureMode by remember { mutableStateOf(prefs.getBoolean("saved_adv_mode", false)) }
+    var gridDim by remember { mutableStateOf(prefs.getInt("saved_grid_dim", 8)) } // 8x8 or 9x9 Mode!
+    var gemCells by remember { mutableStateOf(
+        (prefs.getString("saved_gems", "") ?: "").split(",").filter { it.isNotEmpty() }
+            .map { Pair(it.substringBefore('-').toInt(), it.substringAfter('-').toInt()) }.toSet()) }
+    var adventureGemsLeft by remember { mutableStateOf(gemCells.size) }
+
+    var currentLevel by remember { mutableStateOf(prefs.getInt("adv_level", 1)) }
+    val levelTargetScore = targetScore(currentLevel)
+    val shownTheme = themeFor(isAdventureMode, currentLevel, themeIdx)
+    val theme = GAME_THEMES[shownTheme]
+    var showMap by remember { mutableStateOf(false) }
+    var showLevelComplete by remember { mutableStateOf(prefs.getBoolean("saved_done", false)) }
+    var levelMovesCount by remember { mutableStateOf(prefs.getInt("saved_moves", 0)) }
+
+    val initialBoard = remember {
+        val cells = (prefs.getString("saved_board", "") ?: "").split(";")
+        val size = if (cells.size == 81) 9 else 8
+        if (cells.size == size * size) cells.map { decodeShape(it) }.chunked(size)
+        else List(prefs.getInt("saved_grid_dim", 8)) { List<BlockShape?>(prefs.getInt("saved_grid_dim", 8)) { null } }
+    }
+
+    var board by remember { mutableStateOf(initialBoard) }
+    var currentTray by remember { mutableStateOf(
+        (prefs.getString("saved_tray", "") ?: "").split(";").takeIf { it.size == 3 }?.map { decodeShape(it) }
+            ?.takeIf { t -> t.any { it != null } } ?: getFairThreeShapes(initialBoard)) }
+    var selectedTapIdx by remember { mutableStateOf<Int?>(currentTray.indexOfFirst { it != null }.takeIf { it >= 0 }) }
+
+    var holdShape by remember { mutableStateOf(decodeShape(prefs.getString("saved_hold", "-") ?: "-")) }
+    var canSwapHoldThisTurn by remember { mutableStateOf(prefs.getBoolean("saved_swap", true)) }
+
+    var feverCharge by remember { mutableStateOf(prefs.getInt("saved_fever_charge", 0)) }
+    var feverTurnsLeft by remember { mutableStateOf(prefs.getInt("saved_fever_turns", 0)) }
+
+    var bombsCount by remember { mutableStateOf(prefs.getInt("saved_bombs", 1)) }
+    var isBombArmed by remember { mutableStateOf(false) }
+    var nextBombMilestone by remember { mutableStateOf(prefs.getInt("saved_next_bomb", 600)) }
+
+    var lastMoveSnapshot by remember { mutableStateOf<UndoSnapshot?>(null) }
+
+    DisposableEffect(soundEnabled) {
+        val mp = try {
+            android.media.MediaPlayer.create(context, R.raw.zen_music)?.apply {
+                isLooping = true
+                setVolume(0.02f, 0.02f)
+                if (soundEnabled) start()
+            }
+        } catch (e: Exception) { null }
+
+        val lifecycle = (context as? ComponentActivity)?.lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            try {
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) mp?.pause()
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && soundEnabled) mp?.start()
+            } catch (e: Exception) {}
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            try { mp?.stop(); mp?.release() } catch (e: Exception) {}
+        }
+    }
+
+
+    var rotatesLeft by remember { mutableStateOf(prefs.getInt("saved_rotates", 3)) }
+
+    var score by remember { mutableStateOf(prefs.getInt("saved_score", 0)) }
+    var highScore by remember { mutableStateOf(prefs.getInt("best_score", 0)) }
+    var comboStreak by remember { mutableStateOf(prefs.getInt("saved_combo", 0)) }
+    var isGameOver by remember { mutableStateOf(prefs.getBoolean("saved_over", false)) }
+    var hasUsedRevive by remember { mutableStateOf(prefs.getBoolean("saved_revived", false)) }
+
+    var dailySeed by remember { mutableStateOf(prefs.getInt("saved_daily", 0)) }
+    var dailyBatch by remember { mutableStateOf(prefs.getInt("saved_daily_batch", 0)) }
+    LaunchedEffect(Unit) { colorBlind = prefs.getBoolean("color_blind", false) }
+
+    // Auto-save after every change
+    LaunchedEffect(gemCells, dailySeed, board, currentTray, holdShape, score, bombsCount, rotatesLeft, feverCharge, feverTurnsLeft, nextBombMilestone, levelMovesCount, comboStreak, isAdventureMode, showLevelComplete, canSwapHoldThisTurn, isGameOver, hasUsedRevive) {
+        if (dailySeed > 0 && score > prefs.getInt("daily_best_$dailySeed", 0)) {
+            prefs.edit().putInt("daily_best_$dailySeed", score).apply()
+        }
+        prefs.edit()
+            .putInt("saved_daily", dailySeed)
+            .putInt("saved_daily_batch", dailyBatch)
+            .putString("saved_board", board.flatten().joinToString(";") { encodeShape(it) })
+            .putString("saved_tray", currentTray.joinToString(";") { encodeShape(it) })
+            .putString("saved_hold", encodeShape(holdShape))
+            .putInt("saved_score", score)
+            .putInt("saved_bombs", bombsCount)
+            .putInt("saved_rotates", rotatesLeft)
+            .putInt("saved_fever_charge", feverCharge)
+            .putInt("saved_fever_turns", feverTurnsLeft)
+            .putInt("saved_next_bomb", nextBombMilestone)
+            .putInt("saved_moves", levelMovesCount)
+            .putInt("saved_combo", comboStreak)
+            .putBoolean("saved_adv_mode", isAdventureMode)
+            .putString("saved_gems", gemCells.joinToString(",") { "${it.first}-${it.second}" })
+            .putBoolean("saved_done", showLevelComplete)
+            .putBoolean("saved_swap", canSwapHoldThisTurn)
+            .putBoolean("saved_over", isGameOver)
+            .putBoolean("saved_revived", hasUsedRevive)
+            .apply()
+    }
+
+    var floatingPopupText by remember { mutableStateOf<String?>(null) }
+    var shakeOffset by remember { mutableStateOf(0f) }
+    var particles by remember { mutableStateOf<List<SparkleParticle>>(emptyList()) }
+    var particleProgress by remember { mutableStateOf(0f) }
+
+    var draggingIdx by remember { mutableStateOf<Int?>(null) }
+    var dragFingerRootPos by remember { mutableStateOf(Offset.Zero) }
+    var innerGridRootTopLeft by remember { mutableStateOf(Offset.Zero) }
+    var innerGridWidthPx by remember { mutableStateOf(0f) }
+
+    fun showRewardedAdOrGrant(onReward: () -> Unit) {
+        val ad = rewardedAd
+        if (ad != null && activity != null) {
+            ad.show(activity) {
+                onReward()
+                loadRewardedAd()
+            }
+        } else {
+            // No free reward without an ad
+            android.widget.Toast.makeText(context, "📺 ⏳ 📶", android.widget.Toast.LENGTH_SHORT).show()
+            loadRewardedAd()
+        }
+    }
+
+    fun canPlaceOnGrid(grid: List<List<BlockShape?>>, shape: BlockShape, startRow: Int, startCol: Int): Boolean {
+        val dim = grid.size
+        for (r in shape.matrix.indices) {
+            for (c in shape.matrix[r].indices) {
+                if (shape.matrix[r][c] == 1) {
+                    val tr = startRow + r
+                    val tc = startCol + c
+                    if (tr !in 0 until dim || tc !in 0 until dim) return false
+                    if (grid[tr][tc] != null) return false
+                }
+            }
+        }
+        return true
+    }
+
+    fun computeDropTarget(fingerPos: Offset, shape: BlockShape): Pair<Int, Int>? {
+        if (innerGridWidthPx <= 0f) return null
+        val dim = board.size
+        val actualCellPx = innerGridWidthPx / dim.toFloat()
+        val liftPx = with(density) { 45.dp.toPx() }
+        val shapeW = shape.matrix[0].size * actualCellPx
+        val shapeH = shape.matrix.size * actualCellPx
+
+        val blockTopLeftX = fingerPos.x - (shapeW / 2f)
+        val blockTopLeftY = fingerPos.y - liftPx - (shapeH / 2f)
+
+        val exactCol = ((blockTopLeftX - innerGridRootTopLeft.x) / actualCellPx).roundToInt()
+        val exactRow = ((blockTopLeftY - innerGridRootTopLeft.y) / actualCellPx).roundToInt()
+
+        if (canPlaceOnGrid(board, shape, exactRow, exactCol)) return Pair(exactRow, exactCol)
+
+        var bestSpot: Pair<Int, Int>? = null
+        var minDist = Float.MAX_VALUE
+        for (dr in -2..2) {
+            for (dc in -2..2) {
+                val r = exactRow + dr
+                val c = exactCol + dc
+                if (canPlaceOnGrid(board, shape, r, c)) {
+                    val dist = (abs(dr) + abs(dc)).toFloat()
+                    if (dist < minDist) {
+                        minDist = dist
+                        bestSpot = Pair(r, c)
+                    }
+                }
+            }
+        }
+        return bestSpot
+    }
+
+    val ghostTarget: Pair<Int, Int>? = remember(draggingIdx, dragFingerRootPos, innerGridRootTopLeft, innerGridWidthPx, board, currentTray) {
+        val idx = draggingIdx ?: return@remember null
+        val shape = currentTray[idx] ?: return@remember null
+        computeDropTarget(dragFingerRootPos, shape)
+    }
+
+    val predictedClearLines: Pair<Set<Int>, Set<Int>> = remember(ghostTarget, draggingIdx, board, currentTray) {
+        val target = ghostTarget ?: return@remember Pair(emptySet(), emptySet())
+        val idx = draggingIdx ?: return@remember Pair(emptySet(), emptySet())
+        val shape = currentTray[idx] ?: return@remember Pair(emptySet(), emptySet())
+
+        val dim = board.size
+        val simBoard = board.map { it.toMutableList() }
+        for (r in shape.matrix.indices) {
+            for (c in shape.matrix[r].indices) {
+                if (shape.matrix[r][c] == 1) {
+                    simBoard[target.first + r][target.second + c] = shape
+                }
+            }
+        }
+        val rows = (0 until dim).filter { r -> simBoard[r].all { it != null } }.toSet()
+        val cols = (0 until dim).filter { c -> (0 until dim).all { r -> simBoard[r][c] != null } }.toSet()
+        Pair(rows, cols)
+    }
+
+    fun triggerExplosionJuice(cellsToBurst: List<Pair<Int, Int>>, popupMsg: String, heavyShake: Boolean = false) {
+        floatingPopupText = popupMsg
+        scope.launch {
+            if (cellsToBurst.isNotEmpty()) {
+                val cellPx = if (innerGridWidthPx > 0f) innerGridWidthPx / board.size.toFloat() else 90f
+
+                val generated = mutableListOf<SparkleParticle>()
+                val sparkColors = if (feverTurnsLeft > 0) {
+                    listOf(Color(0xFFFDE047), Color(0xFFF59E0B), Color.White)
+                } else {
+                    listOf(Color(0xFFFBBF24), Color(0xFF38BDF8), Color(0xFFF472B6), Color(0xFF34D399), Color.White)
+                }
+
+                for ((r, c) in cellsToBurst) {
+                    repeat(5) {
+                        val angle = Random.nextFloat() * 6.28f
+                        val speed = Random.nextFloat() * 160f + 50f
+                        generated.add(
+                            SparkleParticle(
+                                x = (c + 0.5f) * cellPx,
+                                y = (r + 0.5f) * cellPx,
+                                vx = cos(angle) * speed,
+                                vy = sin(angle) * speed,
+                                color = sparkColors.random(),
+                                size = Random.nextFloat() * 9f + 4f
+                            )
+                        )
+                    }
+                }
+                particles = generated
+
+                launch {
+                    val amp = if (heavyShake) 18f else 11f
+                    val shakeValues = listOf(-amp, amp, -amp * 0.7f, amp * 0.7f, 0f)
+                    for (s in shakeValues) {
+                        shakeOffset = s
+                        delay(35)
+                    }
+                }
+
+                for (step in 1..15) {
+                    particleProgress = step / 15f
+                    delay(55)
+                }
+                particles = emptyList()
+                particleProgress = 0f
+            } else {
+                delay(750)
+            }
+            if (floatingPopupText == popupMsg) floatingPopupText = null
+        }
+    }
+
+    fun executeBoardRevive() {
+        val revived = board.map { it.toMutableList() }
+        for (c in revived[3].indices) {
+            revived[3][c] = null
+            revived[4][c] = null
+        }
+        board = revived
+        isGameOver = false
+        hasUsedRevive = true
+        if (isAdventureMode) levelMovesCount = (levelMovesCount - 10).coerceAtLeast(0)
+        triggerExplosionJuice(listOf(Pair(3, 3), Pair(4, 4)), "⚡ ${ex.revived}")
+    }
+
+
+    fun nextShapes(grid: List<List<BlockShape?>>): List<BlockShape?> =
+        if (dailySeed > 0) dailyShapes(dailySeed, ++dailyBatch) else getFairThreeShapes(grid)
+
+    fun checkIsGameOver(grid: List<List<BlockShape?>>, tray: List<BlockShape?>): Boolean {
+        if (bombsCount > 0) return false
+        val remaining = tray.filterNotNull()
+        if (remaining.isEmpty()) return false
+        val dim = grid.size
+        for (shape in remaining) {
+            for (r in 0 until dim) {
+                for (c in 0 until dim) {
+                    if (canPlaceOnGrid(grid, shape, r, c)) return false
+                }
+            }
+        }
+        return true
+    }
+
+    fun detonateZenBomb(centerRow: Int, centerCol: Int) {
+        lastMoveSnapshot = UndoSnapshot(board.map { it.toList() }, currentTray.toList(), holdShape, score)
+
+        val newBoard = board.map { it.toMutableList() }
+        val blastedCells = mutableListOf<Pair<Int, Int>>()
+
+        for (r in (centerRow - 1)..(centerRow + 1)) {
+            for (c in (centerCol - 1)..(centerCol + 1)) {
+                if (r in newBoard.indices && c in newBoard[r].indices) {
+                    if (newBoard[r][c] != null) newBoard[r][c] = null
+                    blastedCells.add(Pair(r, c))
+                }
+            }
+        }
+        if (isAdventureMode && blastedCells.isNotEmpty() && gemCells.isNotEmpty()) {
+            val collected = gemCells.intersect(blastedCells.toSet())
+            if (collected.isNotEmpty()) {
+                gemCells = gemCells - collected
+                adventureGemsLeft = gemCells.size
+            }
+        }
+        board = newBoard
+        bombsCount--
+        isBombArmed = false
+        if (soundEnabled) soundFX.playBomb(context)
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        triggerExplosionJuice(blastedCells, "💥 ${ex.blast}", heavyShake = true)
+        if (checkIsGameOver(newBoard, currentTray)) isGameOver = true
+    }
+
+
+    fun handleHoldPocketTap() {
+        val idx = selectedTapIdx ?: return
+        val activeShape = currentTray[idx] ?: return
+        if (!canSwapHoldThisTurn) {
+            triggerExplosionJuice(emptyList(), "⚠️ ${ex.swapped}")
+            return
+        }
+        lastMoveSnapshot = UndoSnapshot(board.map { it.toList() }, currentTray.toList(), holdShape, score)
+
+        if (soundEnabled) soundFX.playPickup()
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+        val nextTray = currentTray.toMutableList()
+        if (holdShape == null) {
+            holdShape = activeShape
+            nextTray[idx] = null
+            val updated = if (nextTray.all { it == null }) nextShapes(board) else nextTray
+            currentTray = updated
+            selectedTapIdx = updated.indexOfFirst { it != null }.takeIf { it >= 0 }
+        } else {
+            val temp = holdShape
+            holdShape = activeShape
+            nextTray[idx] = temp
+            currentTray = nextTray
+        }
+        canSwapHoldThisTurn = false
+        triggerExplosionJuice(emptyList(), "📦 ${str.hold}!")
+    }
+
+    fun commitBlockPlacement(idx: Int, targetRow: Int, targetCol: Int) {
+        val shape = currentTray[idx] ?: return
+        if (!canPlaceOnGrid(board, shape, targetRow, targetCol)) {
+            if (soundEnabled) soundFX.playInvalid()
+            return
+        }
+        lastMoveSnapshot  = UndoSnapshot(board.map { it.toList() }, currentTray.toList(), holdShape, score)
+
+        levelMovesCount++
+
+        val newBoard = board.map { it.toMutableList() }
+        var blocksCount = 0
+
+        for (r in shape.matrix.indices) {
+            for (c in shape.matrix[r].indices) {
+                if (shape.matrix[r][c] == 1) {
+                    newBoard[targetRow + r][targetCol + c] = shape
+                    blocksCount++
+                }
+            }
+        }
+
+        val dim = newBoard.size
+        val fullRows = (0 until dim).filter { r -> newBoard[r].all { it != null } }
+        val fullCols = (0 until dim).filter { c -> (0 until dim).all { r -> newBoard[r][c] != null } }
+
+        val burstCells = mutableListOf<Pair<Int, Int>>()
+        val beforeClear = newBoard.map { it.toList() }
+        for (r in fullRows) {
+            for (c in 0 until dim) {
+                newBoard[r][c] = null
+                burstCells.add(Pair(r, c))
+            }
+        }
+        for (c in fullCols) {
+            for (r in 0 until dim) {
+                newBoard[r][c] = null
+                burstCells.add(Pair(r, c))
+            }
+        }
+
+        // Ice turns into a normal block, stone stays
+        for ((r, c) in burstCells) {
+            when (beforeClear[r][c]?.matrix?.get(0)?.get(0)) {
+                2 -> newBoard[r][c] = ALL_SHAPES[0].copy(matrix = listOf(listOf(1)))
+                3 -> newBoard[r][c] = beforeClear[r][c]
+            }
+        }
+        if (isAdventureMode && burstCells.isNotEmpty() && gemCells.isNotEmpty()) {
+            val collected = gemCells.intersect(burstCells.toSet())
+            if (collected.isNotEmpty()) {
+                gemCells = gemCells - collected
+                adventureGemsLeft = gemCells.size
+            }
+        }
+
+        val cleared = fullRows.size + fullCols.size
+
+        board = newBoard
+        canSwapHoldThisTurn = true
+
+        val isAllBoardEmpty = cleared > 0 && newBoard.all { row -> row.all { it == null } }
+        val allClearBonus = if (isAllBoardEmpty) 1000 else 0
+
+        val feverMultiplier = if (feverTurnsLeft > 0) 3 else 1
+        if (feverTurnsLeft > 0) feverTurnsLeft--
+
+        if (cleared > 0) {
+            comboStreak++
+            val blastPower = if (isAllBoardEmpty || cleared >= 2) 3 else comboStreak
+            blastTick++
+            if (soundEnabled) soundFX.playClear(blastPower, context)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+            questLinesCleared += cleared
+            prefs.edit().putInt("quest_lines_$todayStr", questLinesCleared).apply()
+            if (questLinesCleared >= 6 && !questRewardClaimed) {
+                questRewardClaimed = true
+                bombsCount++
+                prefs.edit().putBoolean("quest_claimed_$todayStr", true).apply()
+            }
+
+            if (feverTurnsLeft == 0) {
+                feverCharge = (feverCharge + (cleared * 35)).coerceAtMost(100)
+                if (feverCharge >= 100) {
+                    feverTurnsLeft = 3
+                    feverCharge = 0
+                }
+            }
+        } else {
+            comboStreak = 0
+            if (soundEnabled) soundFX.playPlace()
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+
+        val linePoints = cleared * 150 * maxOf(1, comboStreak)
+        val totalGained = (((blocksCount * 10) + linePoints) * feverMultiplier) + allClearBonus
+        score += totalGained
+
+        if (score >= nextBombMilestone) {
+            bombsCount++
+            nextBombMilestone += 600
+        }
+
+        if (score > highScore) {
+            highScore = score
+            prefs.edit().putInt("best_score", highScore).apply()
+        }
+
+        val popupMsg = when {
+            isAllBoardEmpty -> "👑 ${ex.allClear} +$totalGained"
+            feverTurnsLeft == 3 -> "🔥 ${ex.feverOn} +$totalGained"
+            cleared >= 2 -> "⚡ ${ex.combo} x$comboStreak! +$totalGained"
+            cleared == 1 -> "✨ +$totalGained"
+            feverMultiplier > 1 -> "🔥 ${ex.fever} 3X +$totalGained"
+            else -> "+$totalGained"
+        }
+        triggerExplosionJuice(burstCells, popupMsg, cleared >= 2 || isAllBoardEmpty)
+
+        val nextTray = currentTray.toMutableList()
+        nextTray[idx] = null
+        val updatedTray = if (nextTray.all { it == null }) nextShapes(newBoard) else nextTray
+        currentTray = updatedTray
+        selectedTapIdx = updatedTray.indexOfFirst { it != null }.takeIf { it >= 0 }
+
+        if (isAdventureMode && score >= levelTargetScore && adventureGemsLeft == 0) {
+            showLevelComplete = true
+            if (soundEnabled) soundFX.playLevelUp()
+            return
+        }
+
+        val outOfMoves = isAdventureMode && levelMovesCount >= moveLimit(currentLevel)
+        if (outOfMoves || checkIsGameOver(newBoard, updatedTray)) {
+            isGameOver = true
+            if (soundEnabled) soundFX.playGameOver()
+        }
+    }
+
+    fun resetGame(advanceLevel: Boolean = false) {
+        if (!advanceLevel) saveScore(prefs, score)
+        // Full-screen ad only at a natural break: after game over or a finished level
+        if (isGameOver || showLevelComplete) activity?.let { Interstitials.onBreak(it) }
+        if (advanceLevel) {
+            currentLevel++
+            prefs.edit().putInt("adv_level", currentLevel)
+                .putInt("adv_max", maxOf(currentLevel, prefs.getInt("adv_max", 1))).apply()
+        }
+        dailySeed = 0
+        val dim = if (isAdventureMode) 8 else gridDim
+        val emptyBoard = List(dim) { List<BlockShape?>(dim) { null } }
+        board = emptyBoard
+        if (isAdventureMode) {
+            val (layout, gems) = buildLevel(currentLevel, dim)
+            board = layout
+            gemCells = gems
+        } else {
+            gemCells = emptySet()
+        }
+        adventureGemsLeft = gemCells.size
+
+        currentTray = getFairThreeShapes(board)
+        selectedTapIdx = 0
+        holdShape = null
+        canSwapHoldThisTurn = true
+        feverCharge = 0
+        feverTurnsLeft = 0
+        bombsCount = if (score == 0) maxOf(1, bombsCount) else 1
+        isBombArmed = false
+        nextBombMilestone = 600
+        lastMoveSnapshot = null
+        score = 0
+        levelMovesCount = 0
+        comboStreak = 0
+        isGameOver = false
+        showLevelComplete = false
+        hasUsedRevive = false
+        rotatesLeft = if (score == 0) maxOf(3, rotatesLeft) else 3
+        floatingPopupText = null
+    }
+
+    fun startDaily(seed: Int = todaySeed()) {
+        isAdventureMode = false
+        resetGame()
+        dailySeed = seed
+        dailyBatch = 0
+        board = dailyBoard(dailySeed)
+        currentTray = nextShapes(board)
+    }
+
+    fun shareScoreChallenge() {
+        val shareText = "🏆 " + ex.share.replace("{s}", "$score").replace("{d}", "$dailyStreak") +
+                "\nhttps://play.google.com/store/apps/details?id=" + context.packageName
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        context.startActivity(Intent.createChooser(intent, str.shareChallenge))
+    }
+    val shownScore by animateIntAsState(score, tween(450), label = "score")
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "bgSparkles")
+    val floatPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(24000, easing = androidx.compose.animation.core.LinearEasing)
+        ),
+        label = "phase"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(theme.bgTop, theme.bgMid, theme.bgBottom)))
+            .systemBarsPadding()
+    ) {
+        // 3D Ambient Lighting & Floating Gold Dust Sparkles in Background
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(theme.accent.copy(alpha = 0.18f), Color.Transparent),
+                    center = Offset(size.width * 0.2f, size.height * 0.18f),
+                    radius = size.width * 0.75f
+                ),
+                radius = size.width * 0.75f,
+                center = Offset(size.width * 0.2f, size.height * 0.18f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(theme.gold.copy(alpha = 0.14f), Color.Transparent),
+                    center = Offset(size.width * 0.85f, size.height * 0.78f),
+                    radius = size.width * 0.8f
+                ),
+                radius = size.width * 0.8f,
+                center = Offset(size.width * 0.85f, size.height * 0.78f)
+            )
+            if (isAdventureMode) drawRegion(currentLevel)
+            val day = shownTheme == 1
+            val dp1 = 1.dp.toPx()
+            val twoPi = 6.2832f
+            // Twinkling stars stay in place, so nothing "rains" over the game
+            for (i in 0 until 28) {
+                val c = Offset(size.width * ((i * 0.618f + 0.05f) % 1f), size.height * ((i * 0.377f + 0.02f) % 1f))
+                val glow = 0.5f + 0.5f * sin(twoPi * (floatPhase * (3 + i % 4) + i * 0.13f))
+                val r = (2.5f + (i % 4) * 1.8f) * dp1 * (0.5f + glow * 0.7f)
+                val color = (if (day) Color(0xFFFFA726) else Color.White).copy(alpha = 0.10f + 0.45f * glow)
+                drawLine(color, Offset(c.x - r, c.y), Offset(c.x + r, c.y), 1.2f * dp1)
+                drawLine(color, Offset(c.x, c.y - r), Offset(c.x, c.y + r), 1.2f * dp1)
+                drawCircle(color, r * 0.28f, c)
+            }
+            // A few large translucent jewels float slowly upwards and turn
+            val jewels = listOf(Color(0xFF5EEAD4), Color(0xFF7C83FF), Color(0xFFF472D0), Color(0xFFFFD166))
+            for (i in 0 until 8) {
+                val rise = (floatPhase + i * 0.127f) % 1f
+                val c = Offset(
+                    size.width * ((i * 0.31f + 0.08f) % 1f) + sin(twoPi * (rise * 2 + i * 0.2f)) * 18f * dp1,
+                    size.height * (1.1f - rise * 1.2f)
+                )
+                val side = (16f + (i % 3) * 9f) * dp1
+                val color = jewels[i % 4]
+                rotate(degrees = 45f + rise * 180f * (if (i % 2 == 0) 1 else -1), pivot = c) {
+                    val corner = Offset(c.x - side / 2, c.y - side / 2)
+                    val round = CornerRadius(side * 0.24f)
+                    drawRoundRect(color.copy(alpha = if (day) 0.28f else 0.16f), corner, Size(side, side), round)
+                    drawRoundRect(color.copy(alpha = 0.45f), corner, Size(side, side), round, style = Stroke(1.5f * dp1))
+                    drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(corner.x + side * 0.18f, corner.y + side * 0.14f),
+                        Size(side * 0.45f, side * 0.16f), CornerRadius(side * 0.08f))
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // 1. TOP HUD + QUEST PROGRESS
+            val hudBlue = Color(0xFF3D8BE8)
+            val go = Color(0xFF6FBF1F)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(hudBlue, RoundedCornerShape(16.dp))
+                        .border(2.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    for (stat in listOf("🏆 $highScore", "🔥 ${dailyStreak}d", "💣 $bombsCount", "🔄 $rotatesLeft")) {
+                        Text(stat, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val tools = listOfNotNull<Pair<String, () -> Unit>>(
+                        "🌐" to { showLangPicker = true },
+                        "🎨" to { themeIdx = (themeIdx + 1) % GAME_THEMES.size; prefs.edit().putInt("theme_idx", themeIdx).apply() },
+                        "${board.size}×${board.size}" to {
+                            isAdventureMode = false
+                            gridDim = if (board.size == 8) 9 else 8
+                            prefs.edit().putInt("saved_grid_dim", gridDim).apply()
+                            resetGame()
+                        },
+                        (if (themeIdx == 1) "🌙" else "☀️") to { themeIdx = if (themeIdx == 1) GAME_THEMES.lastIndex else 1; prefs.edit().putInt("theme_idx", themeIdx).apply() },
+                        (if (soundEnabled) "🔊" else "🔇") to { soundEnabled = !soundEnabled; prefs.edit().putBoolean("sound_enabled", soundEnabled).apply() },
+                        "❓" to { showTutorial = true },
+                        "🗓️" to { showCalendar = true },
+                        "🏆" to { showLeaders = true },
+                        "🗺️" to { showMap = true },
+                        if (!Shop.adsRemoved && activity != null && Shop.price != null) "🚫" to { Shop.buy(activity); Unit } else null
+                    )
+                    tools.forEach { (label, action) ->
+                        GameButton(onClick = action, color = hudBlue, modifier = Modifier.weight(1f).height(38.dp)) {
+                            Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(theme.cellEmpty, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        if (questRewardClaimed) "✅ ${ex.questDone}" else "🎯 ${str.quest} ${questLinesCleared.coerceAtMost(6)}/6",
+                        color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                    )
+                    LinearProgressIndicator(
+                        progress = { if (questRewardClaimed) 1f else (questLinesCleared / 6f).coerceIn(0f, 1f) },
+                        color = go, trackColor = Color.White.copy(alpha = 0.25f),
+                        modifier = Modifier.weight(1f).height(10.dp).clip(CircleShape)
+                    )
+                    Text("🎁", fontSize = 16.sp)
+                }
+            }
+
+            // 2. MODE TABS + SCORE
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val classic = !isAdventureMode && dailySeed == 0
+                    GameButton(
+                        onClick = { if (!classic) { isAdventureMode = false; resetGame() } },
+                        color = if (classic) go else hudBlue, modifier = Modifier.weight(1f).height(40.dp)
+                    ) { Text("♾️ ${str.classic}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+                    GameButton(
+                        onClick = { if (!isAdventureMode) { isAdventureMode = true; resetGame() } },
+                        color = if (isAdventureMode) go else hudBlue, modifier = Modifier.weight(1f).height(40.dp)
+                    ) { Text("🎯 ${str.level} $currentLevel" + if (isAdventureMode)
+                        (if (isBoss(currentLevel)) " 👑" else " 👣") + (moveLimit(currentLevel) - levelMovesCount).coerceAtLeast(0) else "", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+                    GameButton(
+                        onClick = { if (dailySeed > 0) { isAdventureMode = false; resetGame() } else startDaily() },
+                        color = if (dailySeed > 0) go else hudBlue, modifier = Modifier.weight(1f).height(40.dp)
+                    ) { Text("📅 ${DAILY_LABELS.getValue(str.code)}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1) }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(theme.cellEmpty, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$shownScore",
+                        color = if (feverTurnsLeft > 0) theme.gold else Color.White,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (comboStreak >= 2) {
+                        PopIn(Modifier.background(Color(0xFFF97316), CircleShape).padding(horizontal = 9.dp, vertical = 2.dp), key = comboStreak) {
+                            Text("🔥x$comboStreak", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+
+                    if (feverTurnsLeft > 0) {
+                        Text(
+                            text = "🔥 3X ($feverTurnsLeft)",
+                            color = theme.gold,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.End
+                        )
+                    } else if (isAdventureMode) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Text("💎$adventureGemsLeft", color = theme.gold, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            val prog = (score.toFloat() / levelTargetScore).coerceIn(0f, 1f)
+                            LinearProgressIndicator(
+                                progress = { prog },
+                                color = theme.gold,
+                                trackColor = Color.Gray.copy(alpha = 0.25f),
+                                modifier = Modifier.width(85.dp).height(6.dp).clip(CircleShape)
+                            )
+                        }
+                    } else {
+
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Text("⚡", fontSize = 13.sp, maxLines = 1)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            LinearProgressIndicator(
+                                progress = { feverCharge / 100f },
+                                color = theme.gold,
+                                trackColor = Color.Gray.copy(alpha = 0.25f),
+                                modifier = Modifier.width(95.dp).height(6.dp).clip(CircleShape)
+                            )
+                        }
+                    }
+                }
+
+
+                if (isBombArmed) {
+                    Text(str.bombHint, color = Color(0xFFF87171), fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+            }
+
+            // 3. BOARD (takes only the space left over, so nothing can be pushed off screen)
+            val nearCells = remember(board) {
+                val n = board.size
+                val lines = (0 until n).map { r -> (0 until n).map { c -> r to c } } +
+                        (0 until n).map { c -> (0 until n).map { r -> r to c } }
+                lines.mapNotNull { line -> line.filter { board[it.first][it.second] == null }.singleOrNull() }.toSet()
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val cellSizeDp = (minOf(maxWidth - 16.dp, maxHeight - 26.dp) / board.size).coerceIn(12.dp, 56.dp)
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(shakeOffset.roundToInt(), 0) }
+                        .shadow(28.dp, RoundedCornerShape(22.dp), ambientColor = theme.accent, spotColor = theme.gold)
+                        .drawBehind {
+                            drawRoundRect(when (shownTheme) { 1 -> Color(0xFFB4501A); GAME_THEMES.lastIndex -> Color(0xFF2A1B6B); else -> lerp(theme.accent, Color.Black, 0.65f) }, Offset(0f, 10.dp.toPx()), size, CornerRadius(22.dp.toPx()))
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                when (shownTheme) {
+                                    1 -> listOf(Color(0xFFFFFFFF), Color(0xFFE6F5FF))
+                                    GAME_THEMES.lastIndex -> listOf(Color(0xFF222A6B), Color(0xFF0B0E2B))
+                                    else -> listOf(theme.boardFrame, theme.cellEmpty)
+                                }
+                            ),
+                            RoundedCornerShape(22.dp)
+                        )
+                        .border(
+                            width = if (feverTurnsLeft > 0 || isBombArmed) 3.5.dp else if (shownTheme == 1 || shownTheme == GAME_THEMES.lastIndex) 5.dp else 2.5.dp,
+                            brush = Brush.linearGradient(
+                                if (isBombArmed) listOf(Color(0xFFEF4444), Color(0xFFFBBF24))
+                                else if (feverTurnsLeft > 0) listOf(Color(0xFFFDE047), Color(0xFFF59E0B))
+                                else when (shownTheme) {
+                                    1 -> listOf(Color(0xFFFFC857), Color(0xFFFF8A3D), Color(0xFFFF5E62), Color(0xFFFFB03A))
+                                    GAME_THEMES.lastIndex -> listOf(Color(0xFF5EEAD4), Color(0xFF7C83FF), Color(0xFFF472D0))
+                                    else -> listOf(theme.accent, Color.White.copy(alpha = 0.4f), theme.gold)
+                                }
+                            ),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                        .padding(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            innerGridRootTopLeft = coords.positionInRoot()
+                            innerGridWidthPx = coords.size.width.toFloat()
+                        }
+                    ) {
+                        val activeDragShape = draggingIdx?.let { currentTray[it] }
+
+                        for (row in board.indices) {
+                            Row {
+                                for (col in board[row].indices) {
+                                    val cellBlock = board[row][col]
+                                    val hasGem = Pair(row, col) in gemCells
+                                    val willClearLine = row in predictedClearLines.first || col in predictedClearLines.second
+
+                                    val isGhostCell = if (ghostTarget != null && activeDragShape != null) {
+                                        val gr = row - ghostTarget.first
+                                        val gc = col - ghostTarget.second
+                                        gr in activeDragShape.matrix.indices &&
+                                                gc in activeDragShape.matrix[gr].indices &&
+                                                activeDragShape.matrix[gr][gc] == 1
+                                    } else false
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(cellSizeDp)
+                                            .padding(2.dp)
+                                            .clickable(enabled = !isGameOver && !showLevelComplete) {
+                                                if (isBombArmed) {
+                                                    detonateZenBomb(row, col)
+                                                } else if (selectedTapIdx != null) {
+                                                    commitBlockPlacement(selectedTapIdx!!, row, col)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (cellBlock != null) {
+                                            PopIn(Modifier.fillMaxSize()) {
+                                                JewelTile(cellBlock, willClearLine, Modifier.fillMaxSize())
+                                            }
+                                        } else if (isGhostCell && activeDragShape != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(activeDragShape.mainColor.copy(alpha = 0.55f), RoundedCornerShape(7.dp))
+                                                    .border(2.dp, Color.White, RoundedCornerShape(7.dp))
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .border(1.dp, Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.White.copy(alpha = 0.07f))), RoundedCornerShape(7.dp))
+                                                    .background(theme.cellEmpty, RoundedCornerShape(7.dp))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(7.dp))
+                                            )
+                                            // gold outline: one block away from clearing a line
+                                            if (Pair(row, col) in nearCells) {
+                                                Box(Modifier.fillMaxSize().border(2.dp, theme.gold.copy(alpha = 0.75f), RoundedCornerShape(7.dp)))
+                                            }
+                                        }
+                                        if (hasGem) {
+                                            Sprite(R.drawable.gem, cellSizeDp * 0.62f)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                    }
+
+                    val sparkStar = bitmap(R.drawable.spark_star)
+                    val sparkFlash = bitmap(R.drawable.spark_flash)
+                    if (particles.isNotEmpty()) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            particles.forEachIndexed { i, p ->
+                                val delayBy = ((p.x + p.y) / (size.width + size.height)) * 0.35f
+                                val t = ((particleProgress - delayBy) / (1f - delayBy)).coerceIn(0f, 1f)
+                                if (t > 0f) {
+                                    val center = Offset(p.x + p.vx * t * 1.6f, p.y + p.vy * t * 1.6f + size.height * 0.5f * t * t)
+                                    val side = p.size * 2.6f * (1f - t * 0.6f)
+                                    rotate(degrees = t * (if (i % 2 == 0) 540f else -420f), pivot = center) {
+                                        if (i % 4 == 0) drawSprite(sparkStar, center, side * 1.8f, 1f - t * t)
+                                        else drawRect(p.color.copy(alpha = 1f - t * t), Offset(center.x - side / 2, center.y - side / 2), Size(side, side))
+                                    }
+                                    if (t < 0.25f && i % 5 == 0) drawSprite(sparkFlash, Offset(p.x, p.y), p.size * 4f + p.size * 24f * t, 1f - t * 4f)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // 4. DOCK: [HOLD POCKET] + [3 PLAYABLE BLOCKS]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(98.dp)
+                    .background(theme.cellEmpty, RoundedCornerShape(20.dp))
+                    .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .fillMaxHeight(0.86f)
+                        .background(theme.boardFrame.copy(alpha = 0.9f), RoundedCornerShape(14.dp))
+                        .border(1.5.dp, theme.accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                        .clickable(enabled = !isGameOver) { handleHoldPocketTap() },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(str.hold, color = theme.accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    if (holdShape != null) {
+                        BlockCluster(shape = holdShape!!, cellDp = 12.dp)
+                    } else {
+                        Text("📥", fontSize = 17.sp)
+                    }
+                }
+
+                Box(modifier = Modifier.width(1.dp).height(60.dp).background(Color.White.copy(alpha = 0.15f)))
+
+                currentTray.forEachIndexed { idx, shape ->
+                    var slotRootTopLeft by remember { mutableStateOf(Offset.Zero) }
+                    val isBeingDragged = draggingIdx == idx
+                    val isTapSelected = selectedTapIdx == idx
+
+                    Box(
+                        modifier = Modifier
+                            .size(82.dp)
+                            .background(
+                                if (isTapSelected) theme.gold.copy(alpha = 0.22f) else Color.Transparent,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .border(
+                                width = if (isTapSelected) 2.dp else 0.dp,
+                                color = if (isTapSelected) theme.gold else Color.Transparent,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .onGloballyPositioned { coords ->
+                                slotRootTopLeft = coords.positionInRoot()
+                            }
+                            .pointerInput(idx, shape, board, isGameOver, showLevelComplete, langIdx, soundEnabled, isAdventureMode, currentLevel) {
+                                if (shape == null || isGameOver || showLevelComplete) return@pointerInput
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    isBombArmed = false
+                                    selectedTapIdx = idx
+                                    if (soundEnabled) soundFX.playPickup()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                    var currentPos = slotRootTopLeft + down.position
+                                    var totalMoved = 0f
+
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) {
+                                            if (draggingIdx == idx) {
+                                                val target = computeDropTarget(currentPos, shape)
+                                                if (target != null) {
+                                                    commitBlockPlacement(idx, target.first, target.second)
+                                                } else if (soundEnabled) {
+                                                    soundFX.playInvalid()
+                                                }
+                                                draggingIdx = null
+                                            }
+                                            break
+                                        }
+                                        val delta = change.positionChange()
+                                        totalMoved += delta.getDistance()
+                                        if (totalMoved > 6f) {
+                                            draggingIdx = idx
+                                        }
+                                        currentPos += delta
+                                        dragFingerRootPos = currentPos
+                                        change.consume()
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (shape != null && !isBeingDragged) {
+                            PopIn(key = shape) { Box(Modifier.breatheAndShine()) { BlockCluster(shape = shape, cellDp = 16.dp) } }
+                        }
+                    }
+                }
+            }
+
+            // 5. POWER-UPS BAR
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val green = Color(0xFF6FBF1F)
+                GameButton(
+                    onClick = {
+                        if (!isGameOver) {
+                            if (bombsCount > 0) isBombArmed = !isBombArmed
+                            else showRewardedAdOrGrant { bombsCount = 1; triggerExplosionJuice(emptyList(), "💣 ${ex.bombRefill}") }
+                        }
+                    },
+                    color = if (isBombArmed) Color(0xFFEF4444) else green,
+                    modifier = Modifier.weight(1f).height(50.dp)
+                ) { Text(if (bombsCount > 0) "💣 $bombsCount" else "💣 +1 🎬", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1) }
+                GameButton(
+                    onClick = {
+                        if (!isGameOver) {
+                            if (rotatesLeft > 0) {
+                                currentTray = currentTray.map { it?.let { s -> rotateMatrix(s) } }
+                                rotatesLeft--
+                                if (soundEnabled) soundFX.playPickup()
+                            } else showRewardedAdOrGrant { rotatesLeft = 2; triggerExplosionJuice(emptyList(), "🔄 ${ex.rotateRefill}") }
+                        }
+                    },
+                    color = green, modifier = Modifier.weight(1f).height(50.dp)
+                ) { Text(if (rotatesLeft > 0) "🔄 $rotatesLeft" else "🔄 +2 🎬", color = Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1) }
+                GameButton(
+                    onClick = {
+                        lastMoveSnapshot?.let { snap ->
+                            board = snap.board
+                            currentTray = snap.tray
+                            holdShape = snap.holdShape
+                            score = snap.score
+                            lastMoveSnapshot = null
+                            selectedTapIdx = currentTray.indexOfFirst { it != null }.takeIf { it >= 0 }
+                            if (soundEnabled) soundFX.playPickup()
+                        }
+                    },
+                    enabled = lastMoveSnapshot != null && !isGameOver,
+                    color = Color(0xFF3D8BE8), modifier = Modifier.weight(1.1f).height(50.dp)
+                ) { Text("↩️ ${str.undo}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1) }
+                GameButton(
+                    onClick = { if (dailySeed > 0) startDaily(dailySeed) else resetGame() },
+                    color = Color(0xFFF59E0B), modifier = Modifier.weight(0.7f).height(50.dp)
+                ) { Sprite(R.drawable.icon_restart, 22.dp) }
+            }
+        }
+
+        // 6. FLOATING DRAGGED BLOCK
+        val activeIdx = draggingIdx
+        val floatingShape = activeIdx?.let { currentTray[it] }
+        if (floatingShape != null) {
+            val actualCellPx = if (innerGridWidthPx > 0f) innerGridWidthPx / board.size.toFloat() else with(density) { 40.dp.toPx() }
+
+            val actualCellDp = with(density) { actualCellPx.toDp() }
+            val liftPx = with(density) { 45.dp.toPx() }
+            val shapeW = floatingShape.matrix[0].size * actualCellPx
+            val shapeH = floatingShape.matrix.size * actualCellPx
+
+            Box(
+                modifier = Modifier
+                    .zIndex(50f)
+                    .offset {
+                        IntOffset(
+                            x = (dragFingerRootPos.x - shapeW / 2f).roundToInt(),
+                            y = (dragFingerRootPos.y - liftPx - shapeH / 2f).roundToInt()
+                        )
+                    }
+            ) {
+                BlockCluster(shape = floatingShape, cellDp = actualCellDp, isFloating = true)
+            }
+        }
+
+        // 7. FLOATING SCORE CALLOUT
+        Box(
+            modifier = Modifier.fillMaxSize().zIndex(80f),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedVisibility(
+                visible = floatingPopupText != null,
+                enter = scaleIn(initialScale = 0.6f) + fadeIn(),
+                exit = scaleOut(targetScale = 1.2f) + fadeOut()
+            ) {
+                floatingPopupText?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .shadow(16.dp, RoundedCornerShape(24.dp))
+                            .background(Color(0xFF0F172A).copy(alpha = 0.92f), RoundedCornerShape(24.dp))
+                            .border(2.dp, theme.gold, RoundedCornerShape(24.dp))
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                    ) {
+                        Text(msg, color = theme.gold, textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+
+        // FIRST-TIME INTERACTIVE TUTORIAL MODAL (Full-Width Centered Luxury Theme)
+        if (showTutorial) {
+            val tutList = TUTORIAL.getValue(str.code)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(110f)
+                    .background(Color.Black.copy(alpha = 0.85f))
+                    .clickable {
+                        showTutorial = false
+                        prefs.edit().putBoolean("tutorial_seen", true).apply()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.90f)
+                        .shadow(24.dp, RoundedCornerShape(24.dp))
+                        .background(theme.boardFrame, RoundedCornerShape(24.dp))
+                        .border(2.dp, theme.gold, RoundedCornerShape(24.dp))
+                        .clickable(enabled = false) {}
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "🎮 " + tutList[0],
+                        color = theme.gold,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Black
+                    )
+
+                    val icons = listOf("✨ ", "📦 ", "💣 ", "🔥 ", "🔄 ", "💎 ")
+                    tutList.subList(1, 7).forEachIndexed { n, tip ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Text(icons[n], fontSize = 14.sp)
+                            Text(
+                                text = tip,
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 13.5.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Button(
+                        onClick = {
+                            showTutorial = false
+                            prefs.edit().putBoolean("tutorial_seen", true).apply()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.gold),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text(
+                            text = "🚀 " + tutList[7],
+                            color = Color(0xFF0F172A),
+                            fontWeight = FontWeight.Black,
+                            fontSize = 16.sp
+                        )
+                    }
+                }
+            }
+        }
+
+
+        Shockwave(blastTick, theme.gold)
+        if (showMap) LevelMapDialog(
+            currentLevel, maxOf(currentLevel, prefs.getInt("adv_max", 1)), theme.gold, { showMap = false }
+        ) { level ->
+            showMap = false
+            prefs.edit().putInt("adv_max", maxOf(currentLevel, prefs.getInt("adv_max", 1))).putInt("adv_level", level).apply()
+            currentLevel = level
+            isAdventureMode = true
+            resetGame()
+        }
+        if (showCalendar) CalendarDialog(prefs, theme.gold, { showCalendar = false }) { showCalendar = false; startDaily(it) }
+        if (showLeaders) LeaderDialog(prefs, if (isGameOver) score else 0, theme.gold) { showLeaders = false }
+        if (showReward && !showTutorial) RewardDialog(prefs, theme.gold, { claim -> showRewardedAdOrGrant(claim) }) { bombs, rotates ->
+            bombsCount += bombs
+            rotatesLeft += rotates
+            showReward = false
+        }
+        LaunchedEffect(Unit) { soundFX.prepare(context) }
+
+        if (showLangPicker) {
+            AlertDialog(
+                onDismissRequest = { showLangPicker = false },
+                confirmButton = {
+                    if (privacyOptionsRequired && activity != null) {
+                        TextButton(onClick = {
+                            showLangPicker = false
+                            UserMessagingPlatform.showPrivacyOptionsForm(activity) {}
+                        }) { Text("🔒 " + PRIVACY_LABELS.getValue(str.code)) }
+                    }
+                },
+                title = { Text("🌐") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        TextButton(onClick = {
+                            val url = Uri.parse("https://devops-studio-games.github.io/BlockZen/privacy.html")
+                            try { context.startActivity(Intent(Intent.ACTION_VIEW, url)) } catch (e: Exception) {}
+                        }) { Text("Privacy Policy") }
+                        TextButton(onClick = {
+                            colorBlind = !colorBlind
+                            prefs.edit().putBoolean("color_blind", colorBlind).apply()
+                        }) { Text("👁 Colour-blind " + if (colorBlind) "✓" else "") }
+                        LANGUAGES.forEachIndexed { i, lang ->
+                            Text(
+                                text = (if (i == langIdx) "✓ " else "") + EXTRAS.getValue(lang.code).nativeName,
+                                fontSize = 18.sp,
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable {
+                                        langIdx = i
+                                        prefs.edit().putInt("lang_idx", i).apply()
+                                        showLangPicker = false
+                                    }
+                                    .padding(vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        // 8. 3-STAR ADVENTURE LEVEL COMPLETE MODAL
+        if (showLevelComplete) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(100f)
+                    .background(Color.Black.copy(alpha = 0.88f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .background(theme.boardFrame, RoundedCornerShape(28.dp))
+                        .border(2.dp, theme.gold, RoundedCornerShape(28.dp))
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val earned = if (levelMovesCount <= 14) 3 else if (levelMovesCount <= 22) 2 else 1
+                        for (n in 1..3) Sprite(if (n <= earned) R.drawable.star_full else R.drawable.star_empty, 48.dp)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("🎉 ${str.levelCleared}", color = theme.gold, fontSize = 21.sp, fontWeight = FontWeight.Black)
+                    Text("${str.level} $currentLevel", color = theme.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("$score", color = Color.White, fontSize = 46.sp, fontWeight = FontWeight.Black)
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    Button(
+                        onClick = { resetGame(advanceLevel = true) },
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.gold),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) {
+                        Text("🚀 ${str.nextLevel} (${currentLevel + 1})", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    }
+                }
+            }
+        }
+
+        // 9. GAME OVER MODAL
+        if (isGameOver) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(100f)
+                    .background(Color.Black.copy(alpha = 0.88f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .background(theme.boardFrame, RoundedCornerShape(28.dp))
+                        .border(2.dp, theme.gold, RoundedCornerShape(28.dp))
+                        .padding(26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(str.outOfMoves, color = Color(0xFFF87171), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("$score", color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        text = if (score >= highScore && score > 0) "🎉 ${str.newBest}" else "🏆 ${str.best}: $highScore",
+                        color = theme.gold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    if (!hasUsedRevive) {
+                        Button(
+                            onClick = {
+                                showRewardedAdOrGrant {
+                                    executeBoardRevive()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Text("🎬 ${str.revive}", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
+                    Button(
+                        onClick = { if (dailySeed > 0) startDaily(dailySeed) else resetGame() },
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text(str.playAgain, color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = { shareScoreChallenge() },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Text("📤 ${str.shareChallenge}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun JewelTile(shape: BlockShape, isHighlighted: Boolean = false, modifier: Modifier = Modifier) {
+    val tile = bitmap(tileFor(shape))
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val round = CornerRadius(w * 0.1f)
+        drawRoundRect(Color.Black.copy(alpha = 0.35f), Offset(0f, h * 0.08f), Size(w, h * 0.94f), round)
+        drawImage(
+            tile, dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()),
+            colorFilter = if (shape.matrix[0][0] == 2)
+                androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFA8E4FF), androidx.compose.ui.graphics.BlendMode.Modulate) else null
+        )
+        if (colorBlind) {
+            val kind = ALL_SHAPES.map { it.mainColor }.distinct().indexOf(shape.mainColor)
+            val mark = "●▲■◆★✚♥♣♠✖◎☰♦"
+            val paint = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = w * 0.46f
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            drawContext.canvas.nativeCanvas.drawText(mark[kind.coerceIn(0, mark.lastIndex)].toString(), w / 2, h * 0.63f, paint)
+        }
+        val special = shape.matrix[0][0]
+        if (special == 2) { // frost cracks
+            val c = Offset(w * 0.5f, h * 0.47f)
+            listOf(Offset(w * 0.18f, h * 0.2f), Offset(w * 0.82f, h * 0.3f), Offset(w * 0.6f, h * 0.8f), Offset(w * 0.22f, h * 0.68f))
+                .forEach { drawLine(Color.White, c, it, w * 0.05f) }
+        } else if (special == 3) { // rock cracks
+            drawLine(Color(0xFF1F2937), Offset(w * 0.25f, h * 0.3f), Offset(w * 0.55f, h * 0.52f), w * 0.07f)
+            drawLine(Color(0xFF1F2937), Offset(w * 0.55f, h * 0.52f), Offset(w * 0.48f, h * 0.72f), w * 0.07f)
+        }
+        if (isHighlighted) {
+            drawRoundRect(Color(0xFFFDE047), size = Size(w, h), cornerRadius = round, style = Stroke(w * 0.08f))
+        }
+    }
+}
+
+@Composable
+fun BlockCluster(shape: BlockShape, cellDp: Dp, isFloating: Boolean = false) {
+    Column(
+        modifier = if (isFloating) Modifier.shadow(18.dp, RoundedCornerShape(8.dp)) else Modifier
+    ) {
+        for (r in shape.matrix.indices) {
+            Row {
+                for (c in shape.matrix[r].indices) {
+                    Box(modifier = Modifier.size(cellDp).padding(1.5.dp)) {
+                        if (shape.matrix[r][c] == 1) {
+                            JewelTile(shape = shape, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Chunky 3D button: sinks and buzzes when pressed. */
+@Composable
+fun GameButton(onClick: () -> Unit, color: Color, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(12.dp)
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { Kenney.load(context) }
+    val face = if (enabled) color else lerp(color, Color.Gray, 0.65f)
+    val art = when (color) {
+        Color(0xFF3D8BE8) -> bitmap(R.drawable.blue_rect)
+        Color(0xFF6FBF1F) -> bitmap(R.drawable.green_rect)
+        Color(0xFFF59E0B) -> bitmap(R.drawable.yellow_rect)
+        else -> null
+    }
+    val square = bitmap(R.drawable.blue_square)
+    Box(
+        modifier = modifier
+            .clickable(interactionSource = source, indication = null, enabled = enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Kenney.tap()
+                onClick()
+            }
+            .padding(top = if (pressed) 3.dp else 0.dp)
+            .then(
+                if (art != null) Modifier.drawBehind {
+                    val small = color == Color(0xFF3D8BE8) && size.width < size.height * 1.4f
+                    drawNinePatch(if (small) square else art, if (enabled) 1f else 0.5f)
+                }.padding(bottom = 3.dp)
+                else Modifier
+                    .background(lerp(face, Color.Black, 0.38f), shape)
+                    .padding(bottom = if (pressed) 1.dp else 4.dp)
+                    .background(Brush.verticalGradient(listOf(lerp(face, Color.White, 0.25f), face)), shape)
+                    .border(1.dp, Color.White.copy(alpha = 0.4f), shape)
+            ),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+/** Springy scale-in, replayed whenever [key] changes. */
+@Composable
+fun PopIn(modifier: Modifier = Modifier, key: Any? = Unit, content: @Composable () -> Unit) {
+    val scale = remember(key) { Animatable(0.55f) }
+    LaunchedEffect(key) { scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
+    Box(
+        modifier = modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
